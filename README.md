@@ -8,7 +8,10 @@
 
 - Exact A* in rounds of growing bound. A round ends only when every board within the bound is opened, so each answer is proven.
 - The bound comes from additive pattern tables: two divisions of the tiles into 5 + 5 + 5, each read directly and mirrored. A reading never overshoots.
-- `tables.txt` holds the six tables (moves over the Manhattan distance, halved, at most 3; two bits an entry), deflated, as base64. They were worked out beforehand by a breadth-first search over each group's cells and the blank.
+- Each entry holds two numbers, for the blank in the left and in the right half of the board. That opens about a quarter fewer boards than one number does.
+- A move over the round's bound is only noted; it is worked out when a later round takes it up. Most are never needed.
+- `tables.txt` holds the six tables (moves over the Manhattan distance, halved, at most 3), each deflated and written as one line of base64. They were worked out beforehand by a breadth-first search over a group's cells and the blank.
+- The program ends with `os._exit(0)` once the answers are written and the file is closed, and runs without the garbage collector: it makes no reference cycles.
 - Standard library only.
 
 MIT license.
