@@ -8,8 +8,7 @@ bound. It ends when none is left, and only then the bound grows by two, so the f
 the fewest moves.
 
 A state is one long integer: the board (four bits a cell), then for each reading the cells of the
-tiles (four bits a tile, a group's five tiles side by side), then the Manhattan distance on top. A move
-adds one constant to it.
+tiles (four bits a tile, a group's five tiles side by side). A move adds one constant to it.
 """
 import os
 from binascii import a2b_base64
@@ -18,7 +17,6 @@ from zlib import decompress
 GROUPS = (((1, 5, 6, 9, 13), (2, 3, 4, 7, 8), (10, 11, 12, 14, 15)),
           ((1, 2, 5, 9, 10), (3, 4, 6, 7, 8), (11, 12, 13, 14, 15)))
 LOW = (1 << 20) - 1
-TOP = 64 + 4 * 60
 
 
 def load():
@@ -63,7 +61,7 @@ def moves(where):
             for tile in range(1, 16):
                 row, col = divmod(tile - 1, 4)
                 far = (abs(b // 4 - row) + abs(b % 4 - col)) > (abs(q // 4 - row) + abs(q % 4 - col))
-                add = tile * ((1 << 4 * b) - (1 << 4 * q)) + ((1 if far else -1) << TOP)
+                add = tile * ((1 << 4 * b) - (1 << 4 * q))
                 entry = []
                 for table, start, place, mirror in where[tile]:
                     step = ((turn(b) - turn(q)) if mirror else (b - q)) << place
@@ -77,15 +75,11 @@ def moves(where):
 
 def solve(cells, where, steps, goal):
     state = 0
-    base = 0
     for cell, tile in enumerate(cells):
         if tile:
             state += tile << 4 * cell
-            row, col = divmod(tile - 1, 4)
-            base += abs(cell // 4 - row) + abs(cell % 4 - col)
             for _, start, place, mirror in where[tile]:
                 state += (turn(cell) if mirror else cell) << start + place
-    state += base << TOP
     if state == goal:
         return 0
     readings = [[(where[t][r][0], where[t][r][1]) for t in range(1, 16)] for r in range(4)]
@@ -97,56 +91,43 @@ def solve(cells, where, steps, goal):
     low = LOW
     best = {}
     seen = best.get
-    # later[g]: boards g moves from the start whose bound is over the round's, as (state, node)
-    later = [[] for _ in range(81)]
-    later[0].append((state, cells.index(0) * 17 + 16))
-    bound = base
+    w = ta[state >> a & low] + tb[state >> b & low] + tc[state >> c & low]
+    x = td[state >> d & low] + te[state >> e & low] + tf[state >> f & low]
+    y = tg[state >> g & low] + th[state >> h & low] + ti[state >> i & low]
+    z = tj[state >> j & low] + tk[state >> k & low] + tl[state >> l & low]
+    # An item: state, node, moves made, room = (bound - made - Manhattan distance) / 2, four readings.
+    # A board is within the round's bound while no reading is over the room. The first round's bound is
+    # the start's own; one that is over waits in later[made] with the room of the next round.
+    stack = [(state, cells.index(0) * 17 + 16, 0, max(w, x, y, z), w, x, y, z)]
     while True:
-        # Take up what waited: every reading is made anew, as a board waits on the first one over.
-        stack = []
-        waiting = later
-        later = [[] for _ in range(81)]
-        for made, boards in enumerate(waiting):
-            for item in boards:
-                s, node = item
-                room = bound - made - (s >> TOP) >> 1
-                w = room - ta[s >> a & low] - tb[s >> b & low] - tc[s >> c & low]
-                x = room - td[s >> d & low] - te[s >> e & low] - tf[s >> f & low]
-                y = room - tg[s >> g & low] - th[s >> h & low] - ti[s >> i & low]
-                z = room - tj[s >> j & low] - tk[s >> k & low] - tl[s >> l & low]
-                if w < 0 or x < 0 or y < 0 or z < 0:
-                    later[made].append(item)
-                elif seen(s, 99) > made:
-                    best[s] = made
-                    stack.append((s, node, made, w, x, y, z))
+        later = [[] for _ in range(82)]
         while stack:
-            s, node, made, w, x, y, z = stack.pop()
-            if best[s] < made:
+            s, node, made, room, w, x, y, z = stack.pop()
+            if seen(s, 99) <= made:
                 continue
+            best[s] = made
             made += 1
             for shift, row, after in steps[node]:
                 add, far, t1, s1, d1, t2, s2, d2, t3, s3, d3, t4, s4, d4 = row[s >> shift & 15]
+                left = room - far
                 n = s >> s1 & low
-                w2 = w - far + t1[n] - t1[n + d1]
-                if w2 >= 0:
-                    n = s >> s2 & low
-                    x2 = x - far + t2[n] - t2[n + d2]
-                    if x2 >= 0:
-                        n = s >> s3 & low
-                        y2 = y - far + t3[n] - t3[n + d3]
-                        if y2 >= 0:
-                            n = s >> s4 & low
-                            z2 = z - far + t4[n] - t4[n + d4]
-                            if z2 >= 0:
-                                n = s + add
-                                if n == goal:
-                                    return made
-                                if seen(n, 99) > made:
-                                    best[n] = made
-                                    stack.append((n, after, made, w2, x2, y2, z2))
-                                continue
-                later[made].append((s + add, after))
-        bound += 2
+                w2 = w - t1[n] + t1[n + d1]
+                n = s >> s2 & low
+                x2 = x - t2[n] + t2[n + d2]
+                n = s >> s3 & low
+                y2 = y - t3[n] + t3[n + d3]
+                n = s >> s4 & low
+                z2 = z - t4[n] + t4[n + d4]
+                if w2 <= left >= x2 and y2 <= left >= z2:
+                    n = s + add
+                    if n == goal:
+                        return made
+                    stack.append((n, after, made, left, w2, x2, y2, z2))
+                else:
+                    later[made].append((s + add, after, made, left + 1, w2, x2, y2, z2))
+        # Every board within the bound is opened: the next round takes up the rest, most moves made first.
+        for boards in later:
+            stack += boards
 
 
 def main():
