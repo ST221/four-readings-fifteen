@@ -12,7 +12,8 @@
 - A move over the round's bound is only noted; it is worked out when a later round takes it up. Most are never needed.
 - `tables.txt` holds the six tables (moves over the Manhattan distance, halved, at most 3), deflated together and written as base64. They were worked out beforehand by a breadth-first search over a group's cells and the blank. Entries that 20,500 random boards never asked for may hold a lower number, which packs smaller and still never overshoots.
 - An opened board carries the places of its twelve groups in the tables, so a move adds a small constant to four of them.
-- The program ends with `os._exit(0)` once the answers are written and the file is closed, and runs without the garbage collector: it makes no reference cycles.
+- The program ends with `os._exit(0)` once the answers are written and the file is closed, and runs without the garbage collector: only the small table of steps refers to itself, and it is needed to the end.
+- The search loop is written for Python 3.13's merged instructions: its most used names are the first sixteen of the function, and the steps of one reading share a line.
 - Standard library only.
 
 MIT license.
