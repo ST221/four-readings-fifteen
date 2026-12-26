@@ -11,7 +11,7 @@ A table keeps two numbers an entry, for the blank in the left and in the right h
 fewest moves of the group with the blank anywhere in that half. A mirrored reading takes the half of
 the mirrored blank, which is the upper or lower half of the board.
 
-Entries that no board has, or that 4,500 random boards never asked for, may hold less than the true
+Entries that no board has, or that 20,500 random boards never asked for, may hold less than the true
 number, so that the tables pack smaller. A lower number never overshoots either.
 
 An opened board carries the places of its twelve groups in the table, so a move adds one small constant

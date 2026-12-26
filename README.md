@@ -10,7 +10,7 @@
 - The bound comes from additive pattern tables: two divisions of the tiles into 5 + 5 + 5, each read directly and mirrored. A reading never overshoots.
 - Each entry holds two numbers, for the blank in the left and in the right half of the board. That opens about a quarter fewer boards than one number does.
 - A move over the round's bound is only noted; it is worked out when a later round takes it up. Most are never needed.
-- `tables.txt` holds the six tables (moves over the Manhattan distance, halved, at most 3), deflated together and written as base64. They were worked out beforehand by a breadth-first search over a group's cells and the blank. Entries that 4,500 random boards never asked for may hold a lower number, which packs smaller and still never overshoots.
+- `tables.txt` holds the six tables (moves over the Manhattan distance, halved, at most 3), deflated together and written as base64. They were worked out beforehand by a breadth-first search over a group's cells and the blank. Entries that 20,500 random boards never asked for may hold a lower number, which packs smaller and still never overshoots.
 - An opened board carries the places of its twelve groups in the tables, so a move adds a small constant to four of them.
 - The program ends with `os._exit(0)` once the answers are written and the file is closed, and runs without the garbage collector: it makes no reference cycles.
 - Standard library only.
