@@ -23,7 +23,11 @@ from binascii import a2b_base64
 from zlib import decompress
 
 
-def solve(cells, steps, goal, last, table):
+def solve(table, index):
+    # Python 3.13 merges two loads or stores into one step when both names are among the first sixteen of
+    # the function and stand on one source line: hence this line, and the long lines in the loop below.
+    n = moved = tile = w = x = z = g1 = d1 = g2 = d2 = g3 = d3 = g4 = d4 = 0
+    cells = index
     # The board as one integer, four bits a cell, and the list of its places: twelve in the table (three
     # groups for each of the four readings), then the tile of every cell.
     board = 0
@@ -32,19 +36,22 @@ def solve(cells, steps, goal, last, table):
         board += tile << 4 * cell
         for r, (group, place) in enumerate(spots[tile]):
             index[group] += (cell % 4 * 4 + cell // 4 if r & 1 else cell) << place
-    if board == goal:
+    if board == GOAL:
         return 0
     blank = cells.index(0)
     # Four readings, each with the sums for both halves: the low four bits and the high four.
-    w, x, y, z = [sum(table[n] for n in index[r:r + 3]) for r in (0, 3, 6, 9)]
+    w, x, y, z = [table[index[r]] + table[index[r + 1]] + table[index[r + 2]] for r in (0, 3, 6, 9)]
     half, tall = HALF[blank % 4 > 1], HALF[blank > 7]
     # All in units of two moves over the start's Manhattan distance: the round's bound, and an item's
     # cost, which grows by one with every move that takes a tile away from its place.
     bound = max(half[w], tall[x], half[y], tall[z])
-    best = {}
+    # Fewest moves made to each board opened. The solved one is in it from the start, so it is noticed by
+    # the look-up every board gets.
+    best = {GOAL: -1}
     # An item: board, ways on, moves made, cost, readings, places. The boards still to open in this round
     # are first those in stack, then the ones that waited for it, most moves made first. A move over the
-    # bound is put down in later[moves made] as (item, way) and worked out only when its round takes it up.
+    # bound is put down in later[moves made], the item and then the way (in a list of its own), and worked
+    # out only when its round takes it up.
     stack = [(board, steps[blank * 17 + 16], 0, 0, w, x, y, z, index)]
     boards = []
     waiting = []
@@ -54,12 +61,14 @@ def solve(cells, steps, goal, last, table):
             item = stack.pop()
             s, ways, made, cost, w, x, y, z, index = item
             if s in best and best[s] <= made:
+                if s == GOAL:
+                    return made
                 continue
             best[s] = made
         elif boards:
-            item, way = boards.pop()
-            s, ways, made, cost, w, x, y, z, index = item
-            ways = way,
+            ways = boards.pop()
+            item = boards.pop()
+            s, _, made, cost, w, x, y, z, index = item
         elif waiting:
             boards = waiting.pop()
             continue
@@ -73,38 +82,21 @@ def solve(cells, steps, goal, last, table):
         made += 1
         room = bound - cost
         for way in ways:
-            here, there, row, after, half, tall = way
-            tile = index[there]
-            add, far, g1, d1, g2, d2, g3, d3, g4, d4 = row[tile]
-            left = room - far
-            n = index[g1]
-            n1 = n + d1
-            w2 = w - table[n] + table[n1]
+            single, here, n, moved, after, half, tall = way; tile = index[n]
+            add, far, g1, d1, g2, d2, g3, d3, g4, d4 = moved[tile]; left = room - far
+            n = index[g1]; d1 += n; w2 = w - table[n] + table[d1]
             if half[w2] <= left:
-                n = index[g2]
-                n2 = n + d2
-                x2 = x - table[n] + table[n2]
+                n = index[g2]; d2 += n; x2 = x - table[n] + table[d2]
                 if tall[x2] <= left:
-                    n = index[g3]
-                    n3 = n + d3
-                    y2 = y - table[n] + table[n3]
+                    n = index[g3]; d3 += n; y2 = y - table[n] + table[d3]
                     if half[y2] <= left:
-                        n = index[g4]
-                        n4 = n + d4
-                        z2 = z - table[n] + table[n4]
+                        n = index[g4]; d4 += n; z2 = z - table[n] + table[d4]
                         if tall[z2] <= left:
-                            n = s + add
-                            if w2 == last and n == goal:
-                                return made
                             moved = index.copy()
-                            moved[g1] = n1
-                            moved[g2] = n2
-                            moved[g3] = n3
-                            moved[g4] = n4
-                            moved[here] = tile
-                            stack.append((n, after, made, cost + far, w2, x2, y2, z2, moved))
+                            moved[g1] = d1; moved[g2] = d2; moved[g3] = d3; moved[g4] = d4; moved[here] = tile
+                            stack.append((s + add, after, made, cost + far, w2, x2, y2, z2, moved))
                             continue
-            put_off.append((item, way))
+            put_off.append(item); put_off.append(single)
 
 
 gc.disable()
@@ -124,7 +116,7 @@ for r in (0, 1, 2, 3):
             tile = (tile - 1) % 4 * 4 + (tile - 1) // 4 + 1
         spots[tile].append((r * 3 + i // 5, i % 5 * 4))
 
-# steps[node]: for each way on, where the list keeps the cell the tile goes to and the cell it leaves, one
+# steps[node]: for each way on, a list with this way alone, where the board's list keeps the cell the tile goes to and the cell it leaves, one
 # row a tile (what the move adds to the board, whether the tile goes away from its place, and for each
 # reading the group and what is added to its place in the table), the ways on after it, and what picks the
 # blank's half out of a direct and out of a mirrored sum. A node is the blank's cell and the cell it came
@@ -141,18 +133,14 @@ for d in (-4, -1, 1, 4):
             at = b % 4 if d & 1 else b // 4
             unit = (1 << 4 * b) - (1 << 4 * q)
             row = [None] + [(tile * unit, 1 if (at - home) * d > 0 else 0, *tail) for tile, home, *tail in tiles]
-            way = 12 + b, 12 + q, row, steps[q * 17 + b], HALF[q % 4 > 1], HALF[q > 7]
+            way = [], 12 + b, 12 + q, row, steps[q * 17 + b], HALF[q % 4 > 1], HALF[q > 7]
+            way[0].append(way)
             for p in range(17):
                 if p != q:
                     steps[b * 17 + p].append(way)
 
-# The solved board, and its first reading: a board with another first reading need not be compared.
-goal = 0x0fedcba987654321
-last = [0, 1 << 20, 2 << 20]
-for tile in range(1, 16):
-    group, place = spots[tile][0]
-    last[group] += tile - 1 << place
-last = sum(table[n] for n in last)
+# The solved board.
+GOAL = 0x0fedcba987654321
 source = os.environ.get('MAKEFUN_INPUT_DIR', '/input')
 for name in os.listdir(source):
     if name.endswith('.in'):
@@ -162,7 +150,7 @@ for name in os.listdir(source):
         while numbers:
             cells = numbers[:16]
             del numbers[:16]
-            answers += f'{solve(cells, steps, goal, last, table)}\n'
+            answers += f'{solve(table, cells)}\n'
         with open(os.environ.get('MAKEFUN_OUTPUT_DIR', '/output') + '/' + name[:-3] + '.out', 'w') as f:
             f.write(answers)
 # Everything is written and closed: skip the interpreter's clearing up.
