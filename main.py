@@ -131,20 +131,16 @@ for r in (0, 1, 2, 3):
 # from (16 for none), so no move is taken back.
 steps = [[] for _ in range(272)]
 for d in (-4, -1, 1, 4):
-    tails = []
-    for spot in spots:
-        tail = []
-        for r, (group, place) in enumerate(spot):
-            tail += group, (4 // d if r & 1 else d) << place
-        tails.append(tail)
+    # For each tile the row or column of its home, and what its step adds in the four readings.
+    tiles = [(tile, (tile - 1) % 4 if d & 1 else (tile - 1) // 4,
+              g1, d << p1, g2, 4 // d << p2, g3, d << p3, g4, 4 // d << p4)
+             for tile, ((g1, p1), (g2, p2), (g3, p3), (g4, p4)) in enumerate(spots[1:], 1)]
     for q in range(16):
         b = q + d
         if 0 <= b < 16 and (d & 3 == 0 or b // 4 == q // 4):
-            row = []
-            for tile, tail in enumerate(tails, -1):
-                far = b // 4 > tile // 4 if d == 4 else b // 4 < tile // 4 if d == -4 else (
-                    b % 4 > tile % 4 if d == 1 else b % 4 < tile % 4)
-                row.append(((tile + 1 << 4 * b) - (tile + 1 << 4 * q), int(far), *tail))
+            at = b % 4 if d & 1 else b // 4
+            unit = (1 << 4 * b) - (1 << 4 * q)
+            row = [None] + [(tile * unit, 1 if (at - home) * d > 0 else 0, *tail) for tile, home, *tail in tiles]
             way = 12 + b, 12 + q, row, steps[q * 17 + b], HALF[q % 4 > 1], HALF[q > 7]
             for p in range(17):
                 if p != q:
